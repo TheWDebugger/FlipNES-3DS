@@ -1,0 +1,61 @@
+# FlipNES for the Nintendo 3DS - Makefile for devkitPro (devkitARM + libctru).
+#
+#   One-time setup: install devkitPro (https://devkitpro.org/wiki/Getting_Started), then in its shell:
+#       sudo dkp-pacman -S --needed 3ds-dev
+#   Then, in this folder:
+#       make -f Makefile.3ds            builds FlipNES3DS.3dsx
+#       make -f Makefile.3ds clean
+#
+# Copy FlipNES3DS.3dsx to the SD card (for example sdmc:/3ds/FlipNES3DS.3dsx) and start it from the Homebrew Launcher.
+# The emulation core (src/nes_core.cpp) is the same code the Windows build uses; only src/ctr/ is 3DS specific.
+
+ifeq ($(strip $(DEVKITPRO)),)
+$(error "Please set DEVKITPRO in your environment: export DEVKITPRO=<path to devkitPro>")
+endif
+DEVKITARM ?= $(DEVKITPRO)/devkitARM
+CTRULIB   ?= $(DEVKITPRO)/libctru
+
+PREFIX := $(DEVKITARM)/bin/arm-none-eabi-
+CXX    := $(PREFIX)g++
+
+TARGET := FlipNES3DS
+BUILD  := build3ds
+SRCS   := src/nes_core.cpp src/ctr/main.cpp src/ctr/video.cpp src/ctr/audio.cpp
+OBJS   := $(patsubst src/%.cpp,$(BUILD)/%.o,$(SRCS))
+
+APP_TITLE       := FlipNES
+APP_DESCRIPTION := NES / Famicom emulator
+APP_AUTHOR      := FlipNES
+ICON            := src/ctr/icon.png
+
+ARCH     := -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft
+CXXFLAGS := -g -Wall -O2 -mword-relocations -ffunction-sections -fdata-sections $(ARCH) \
+            -std=gnu++17 -D__3DS__ -D_GNU_SOURCE=1 -Isrc -I$(CTRULIB)/include -MMD -MP -w
+LDFLAGS  := -specs=3dsx.specs -g $(ARCH) -Wl,--gc-sections
+LIBS     := -L$(CTRULIB)/lib -lctru -lm
+
+all: $(TARGET).3dsx
+
+$(TARGET).3dsx: $(BUILD)/$(TARGET).elf $(BUILD)/$(TARGET).smdh
+	3dsxtool $< $@ --smdh=$(BUILD)/$(TARGET).smdh
+	@echo Built $@
+
+$(BUILD)/$(TARGET).elf: $(OBJS)
+	$(CXX) $(LDFLAGS) $(OBJS) $(LIBS) -o $@
+
+$(BUILD)/$(TARGET).smdh: $(ICON)
+	@mkdir -p $(dir $@)
+	smdhtool --create "$(APP_TITLE)" "$(APP_DESCRIPTION)" "$(APP_AUTHOR)" $(ICON) $@
+
+$(BUILD)/%.o: src/%.cpp
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) -c $< -o $@
+
+# compile only (no link), handy for checking the sources with a plain arm-none-eabi toolchain
+objs: $(OBJS)
+
+clean:
+	rm -rf $(BUILD) $(TARGET).3dsx
+
+.PHONY: all clean objs
+-include $(OBJS:.o=.d)
