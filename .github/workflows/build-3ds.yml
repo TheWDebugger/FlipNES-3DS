@@ -1,0 +1,20 @@
+name: build-3ds
+on: [push, pull_request, workflow_dispatch]
+jobs:
+  three-ds:
+    runs-on: ubuntu-latest
+    container: devkitpro/devkitarm
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make sure the 3DS libraries and tools are there
+        run: dkp-pacman -S --needed --noconfirm 3ds-dev
+      - run: make -f Makefile.3ds
+      - uses: actions/upload-artifact@v4
+        with: { name: FlipNES-3ds, path: FlipNES3DS.3dsx }
+  # The 3DS specific logic (picture blitter, audio queue) tested on a PC, no console or libctru needed.
+  host-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: g++ -std=c++17 -O2 -Wall -Isrc tests/ctr_video.cpp src/ctr/video.cpp -o /tmp/ctr_video && /tmp/ctr_video
+      - run: g++ -std=c++17 -O2 -Wall -Itests/shim3ds -Isrc tests/ctr_audio.cpp src/ctr/audio.cpp -o /tmp/ctr_audio && /tmp/ctr_audio
